@@ -1,0 +1,1874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BIT Bengaluru — Interactive Campus Navigation System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class'
+        };
+    </script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Animated SVG Route Dash */
+        @keyframes dashFlow {
+            to {
+                stroke-dashoffset: -36;
+            }
+        }
+        .route-animated {
+            stroke-dasharray: 10 8;
+            animation: dashFlow 1s linear infinite;
+        }
+
+        /* Pulsing Marker Ring */
+        @keyframes pulseRing {
+            0% {
+                transform: scale(0.85);
+                opacity: 0.85;
+            }
+            70% {
+                transform: scale(1.65);
+                opacity: 0;
+            }
+            100% {
+                transform: scale(1.65);
+                opacity: 0;
+            }
+        }
+        .marker-pulse {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: pulseRing 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+
+        /* Custom thin scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* Map Pan/Zoom smooth transition when resetting or focusing */
+        .map-transform-smooth {
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .no-select {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-screen flex flex-col overflow-hidden transition-colors">
+
+    <!-- Top Academic Header -->
+    <header class="bg-gradient-to-r from-[#0f294a] via-[#163a69] to-[#1e4b85] dark:from-slate-950 dark:via-slate-900 dark:to-blue-950 text-white shadow-md z-30 shrink-0">
+        <div class="max-w-full mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <!-- College Brand -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0 shadow-inner">
+                    <i data-lucide="compass" class="w-6 h-6 text-amber-300"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">
+                            Bangalore Institute of Technology (BIT)
+                        </h1>
+                        <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/30">
+                            V.V. Puram Campus
+                        </span>
+                    </div>
+                    <p class="text-xs text-blue-200 flex items-center gap-1.5">
+                        <span>K.R. Road, Bengaluru • National College Metro (~500 m / 2 min walk) • Smart Wayfinder</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Header Quick Actions & Mobile Drawer Toggle -->
+            <div class="flex items-center gap-2">
+                <button onclick="toggleTheme()" title="Toggle Light / Dark Mode"
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm font-medium transition">
+                    <i id="theme-icon" data-lucide="moon" class="w-4 h-4 text-amber-300"></i>
+                    <span id="theme-label" class="hidden sm:inline">Dark</span>
+                </button>
+                <button id="btn-floor-directory-modal" onclick="toggleFloorGuideModal(true)"
+                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm font-medium transition">
+                    <i data-lucide="layers" class="w-4 h-4 text-amber-300"></i>
+                    <span class="hidden sm:inline">7-Floor &amp; Lifts</span>
+                    <span class="sm:hidden">Floors</span>
+                </button>
+                <button onclick="resetAll()"
+                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-semibold shadow-sm transition">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Reset Map</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace Layout -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+
+        <!-- LEFT SIDEBAR: Route Planner + Search + Facility Directory -->
+        <aside id="left-sidebar"
+            class="w-full lg:w-[390px] xl:w-[410px] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col z-20 shrink-0 h-[46vh] lg:h-full shadow-sm">
+
+            <!-- Tab Bar for Mobile/Compact Convenience + Always Visible Planner -->
+            <div class="p-3.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 shrink-0">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                        <i data-lucide="navigation" class="w-3.5 h-3.5 text-blue-600"></i>
+                        Campus Route Planner
+                    </span>
+                    <button onclick="clearRoute()" id="btn-clear-route" class="hidden text-xs text-rose-600 hover:text-rose-700 font-medium">
+                        Clear Route
+                    </button>
+                </div>
+
+                <!-- From / Swap / To Controls -->
+                <div class="relative flex flex-col gap-2">
+                    <!-- From Input -->
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold shrink-0 border border-emerald-300">A</span>
+                        <select id="select-from" onchange="handleRouteSelectionChange()"
+                            class="w-full text-xs sm:text-sm bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-800 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">Select Starting Location...</option>
+                        </select>
+                    </div>
+
+                    <!-- Swap Button Floating Right -->
+                    <button onclick="swapLocations()" title="Swap Start & Destination"
+                        class="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 shadow-sm flex items-center justify-center text-slate-600 dark:text-slate-200 hover:text-blue-600 transition">
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>
+                    </button>
+
+                    <!-- To Input -->
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center text-xs font-bold shrink-0 border border-rose-300">B</span>
+                        <select id="select-to" onchange="handleRouteSelectionChange()"
+                            class="w-full text-xs sm:text-sm bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-800 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">Select Destination Facility...</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Search & Category Filter Chips -->
+            <div class="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0 space-y-2.5">
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="search-input" oninput="filterFacilities()"
+                        placeholder="Search CSE, AIML, ISE, Cutlet Canteen, Frank sir library..."
+                        class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-lg focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button id="btn-clear-search" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Category Chips -->
+                <div id="category-chips" class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Facility Directory List -->
+            <div id="facility-list" class="flex-1 overflow-y-auto p-3 space-y-2 bg-slate-50/60 dark:bg-slate-950/40">
+                <!-- Populated by JS -->
+            </div>
+        </aside>
+
+        <!-- CENTER: Interactive Zoomable/Pannable SVG Campus Map -->
+        <main class="flex-1 relative bg-[#e9eef5] dark:bg-slate-950 overflow-hidden flex flex-col select-none">
+
+            <!-- Top Map Overlay Bar: Active Floor Filter + Quick Presets -->
+            <div class="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+                <!-- Multi-story Building Floor Inspector Pill -->
+                <div class="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-700 shadow-md rounded-xl px-3 py-1.5 flex items-center gap-2 flex-wrap">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                        <i data-lucide="building-2" class="w-3.5 h-3.5 text-blue-600"></i>
+                        Floor View:
+                    </span>
+                    <div id="floor-selector-pills" class="flex items-center gap-1">
+                        <!-- G to 7th Floor buttons -->
+                    </div>
+                </div>
+
+                <!-- Quick Popular Routes -->
+                <div class="pointer-events-auto hidden xl:flex items-center gap-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-700 shadow-md rounded-xl px-3 py-1.5">
+                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Quick Routes:</span>
+                    <button onclick="setQuickRoute('metro_station', 'main_gate')" class="text-xs px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium transition">Metro → Gate</button>
+                    <button onclick="setQuickRoute('main_gate', 'cse_dept')" class="text-xs px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium transition">Gate → CSE (5F)</button>
+                    <button onclick="setQuickRoute('quadrangle', 'cutlet_canteen')" class="text-xs px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium transition">Quad → Cutlet Canteen</button>
+                </div>
+            </div>
+
+            <!-- Floor Highlight Banner (appears when a specific floor G-7 is selected) -->
+            <div id="floor-banner" class="hidden absolute top-16 left-3 right-3 sm:right-auto sm:max-w-lg z-10 bg-indigo-950/95 text-white backdrop-blur-md border border-indigo-400/30 shadow-lg rounded-xl p-3">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="floor-banner-badge" class="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-xs font-extrabold">FLOOR 4</span>
+                            <h3 class="text-xs sm:text-sm font-bold">7-Story Campus Floor &amp; Lift Guide</h3>
+                        </div>
+                        <div id="floor-banner-details" class="mt-1.5 text-xs text-indigo-100 space-y-1">
+                            <!-- Filled dynamically -->
+                        </div>
+                    </div>
+                    <button onclick="selectFloorFilter('ALL')" class="text-indigo-300 hover:text-white p-1">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Interactive SVG Map Viewport -->
+            <div id="map-viewport" class="w-full h-full cursor-grab active:cursor-grabbing flex items-center justify-center relative">
+                <svg id="campus-svg" viewBox="0 0 1120 770" class="w-full h-full max-w-none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <!-- Subtle Campus Grid Pattern -->
+                        <pattern id="campusGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+                            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#dbe3ee" stroke-width="1"/>
+                        </pattern>
+                        <!-- Building Drop Shadow -->
+                        <filter id="bldgShadow" x="-10%" y="-10%" width="125%" height="125%">
+                            <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.14"/>
+                        </filter>
+                        <!-- Glow for Active Route -->
+                        <filter id="routeGlow" x="-20%" y="-20%" width="140%" height="140%">
+                            <feGaussianBlur stdDeviation="3" result="blur"/>
+                            <feMerge>
+                                <feMergeNode in="blur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                        <!-- Diagonal Hatch for Quadrangle / Courts -->
+                        <pattern id="quadPattern" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                            <line x1="0" y1="0" x2="0" y2="12" stroke="#94a3b8" stroke-width="1.5"/>
+                        </pattern>
+                    </defs>
+
+                    <!-- Transformable Pan/Zoom Layer -->
+                    <g id="map-world" transform="translate(0,0) scale(1)">
+                        <!-- Base Campus Ground -->
+                        <rect x="-450" y="-450" width="2020" height="1670" fill="#eef3f9"/>
+                        <rect x="30" y="30" width="1060" height="710" rx="24" fill="url(#campusGrid)" stroke="#cbd5e1" stroke-width="2"/>
+
+                        <!-- Surrounding Roads (K.R. Road & KIMS / South Road) -->
+                        <rect x="30" y="30" width="68" height="710" rx="12" fill="#475569"/>
+                        <line x1="64" y1="45" x2="64" y2="725" stroke="#f8fafc" stroke-width="2" stroke-dasharray="14 14" opacity="0.7"/>
+                        <text x="64" y="385" fill="#f8fafc" font-size="13" font-weight="700" letter-spacing="3" text-anchor="middle" transform="rotate(-90 64 385)">
+                            K.R. ROAD (V.V. PURAM • BMTC &amp; METRO CORRIDOR)
+                        </text>
+
+                        <!-- National College Metro Station Indicator (~500m / ~2 min walk along K.R. Road) -->
+                        <g id="bldg-metro_station" onclick="handleBuildingClick('metro_station')" class="cursor-pointer" filter="url(#bldgShadow)">
+                            <rect x="112" y="55" width="150" height="54" rx="10" fill="#312e81" stroke="#c7d2fe" stroke-width="2"/>
+                            <text x="187" y="77" fill="#fef08a" font-size="10.5" font-weight="800" text-anchor="middle">NATIONAL COLLEGE METRO</text>
+                            <text x="187" y="94" fill="#e0e7ff" font-size="9.5" font-weight="600" text-anchor="middle">~500 m • ~2 min walk via K.R. Rd</text>
+                        </g>
+
+                        <!-- Bottom Road: KIMS / South Access -->
+                        <rect x="30" y="678" width="1060" height="62" rx="12" fill="#475569"/>
+                        <line x1="110" y1="709" x2="1070" y2="709" stroke="#f8fafc" stroke-width="2" stroke-dasharray="14 14" opacity="0.7"/>
+                        <text x="560" y="714" fill="#f8fafc" font-size="12" font-weight="700" letter-spacing="2.5" text-anchor="middle">
+                            KIMS HOSPITAL &amp; SOUTH ACCESS ROAD (UDUPI UPAHAHA DARSHINI NEARBY)
+                        </text>
+
+                        <!-- Campus Boundary Wall -->
+                        <rect x="108" y="118" width="955" height="548" rx="18" fill="#f8fafc" stroke="#94a3b8" stroke-width="3"/>
+
+                        <!-- Campus Greenery & Trees -->
+                        <g opacity="0.85">
+                            <circle cx="315" cy="140" r="14" fill="#86efac" stroke="#22c55e" stroke-width="1.5"/>
+                            <circle cx="515" cy="140" r="15" fill="#4ade80" stroke="#16a34a" stroke-width="1.5"/>
+                            <circle cx="1028" cy="155" r="16" fill="#86efac" stroke="#22c55e" stroke-width="1.5"/>
+                            <circle cx="1032" cy="435" r="17" fill="#4ade80" stroke="#16a34a" stroke-width="1.5"/>
+                            <circle cx="140" cy="635" r="15" fill="#86efac" stroke="#22c55e" stroke-width="1.5"/>
+                        </g>
+
+                        <!-- Internal Campus Walkways / Corridors -->
+                        <g stroke="#cbd5e1" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                            <path d="M 115 385 L 235 385"/>
+                            <path d="M 235 190 L 235 585"/>
+                            <path d="M 235 190 L 795 190"/>
+                            <path d="M 235 385 L 795 385"/>
+                            <path d="M 235 585 L 795 585"/>
+                            <path d="M 795 190 L 795 585"/>
+                            <path d="M 795 495 L 925 495"/>
+                            <path d="M 650 585 L 650 666"/>
+                        </g>
+                        <g stroke="#e2e8f0" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                            <path d="M 115 385 L 235 385"/>
+                            <path d="M 235 190 L 235 585"/>
+                            <path d="M 235 190 L 795 190"/>
+                            <path d="M 235 385 L 795 385"/>
+                            <path d="M 235 585 L 795 585"/>
+                            <path d="M 795 190 L 795 585"/>
+                            <path d="M 795 495 L 925 495"/>
+                            <path d="M 650 585 L 650 666"/>
+                        </g>
+
+                        <!-- ==================== CAMPUS BUILDINGS, QUADRANGLE & TOUR LANDMARKS ==================== -->
+
+                        <!-- RECTANGULAR OUTER ACADEMIC BLOCK (7 FLOORS: G–7F) WITH INNER SQUARE QUADRANGLE & PODIUM -->
+                        <g id="bldg-main_block" filter="url(#bldgShadow)">
+                            <!-- Rectangular Outer Building Shell -->
+                            <rect x="275" y="215" width="365" height="335" rx="14" fill="#1e40af" stroke="#1e3a8a" stroke-width="2.5"/>
+
+                            <!-- Top Wing (2F–7F Upper Academic Wings, Library & Scenic Lookout) -->
+                            <rect x="285" y="224" width="345" height="62" rx="8" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1" onclick="handleBuildingClick('lookout_spot')" class="cursor-pointer"/>
+                            <text x="457" y="246" fill="#ffffff" font-size="11.5" font-weight="800" text-anchor="middle">UPPER WINGS (5F CSE • 6F ISE/MBA/MCA • 7F AIML/RAI)</text>
+                            <text x="457" y="263" fill="#fde68a" font-size="10" font-weight="700" text-anchor="middle">2-Floor Central Library (Frank Sir) • Scenic Lookout &amp; Strong 4G/5G Spot</text>
+                            <text x="457" y="278" fill="#bfdbfe" font-size="9.5" font-weight="600" text-anchor="middle">3F Maths &amp; Chem • 4F ECE, EEE &amp; ETE • 2F 1st-Yr &amp; Placement Cell (Dr. Raparthi H.N.)</text>
+
+                            <!-- Left Wing (West Wing: 4 Lifts, Fire Hose Seam, Canara Bank 1F, Sports & Digital Lib G) -->
+                            <rect x="285" y="294" width="96" height="162" rx="8" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1" onclick="handleBuildingClick('elevator_bank')" class="cursor-pointer"/>
+                            <text x="333" y="315" fill="#fef08a" font-size="10" font-weight="800" text-anchor="middle">4 LIFTS + SEAM</text>
+                            <text x="333" y="331" fill="#e0f2fe" font-size="9" font-weight="600" text-anchor="middle">• Teachers &amp; Girls</text>
+                            <text x="333" y="345" fill="#e0f2fe" font-size="9" font-weight="600" text-anchor="middle">• General / All</text>
+                            <text x="333" y="359" fill="#e0f2fe" font-size="9" font-weight="600" text-anchor="middle">• Odd &amp; Even Lifts</text>
+                            <line x1="292" y1="370" x2="374" y2="370" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4 3"/>
+                            <text x="333" y="384" fill="#fecaca" font-size="8.8" font-weight="700" text-anchor="middle">Fire Hose Partition</text>
+                            <text x="333" y="397" fill="#fecaca" font-size="8.5" font-weight="600" text-anchor="middle">&amp; Merged Wing Seam</text>
+                            <text x="333" y="416" fill="#bfdbfe" font-size="9" font-weight="700" text-anchor="middle">Canara Bank (1F)</text>
+                            <text x="333" y="430" fill="#bfdbfe" font-size="8.8" font-weight="600" text-anchor="middle">Sports, NCC &amp;</text>
+                            <text x="333" y="443" fill="#bfdbfe" font-size="8.8" font-weight="600" text-anchor="middle">26-PC Digital Lib (G)</text>
+
+                            <!-- INNER SQUARE CENTRAL QUADRANGLE & PODIUM -->
+                            <g id="bldg-quadrangle" onclick="handleBuildingClick('quadrangle')" class="cursor-pointer">
+                                <rect x="389" y="294" width="136" height="162" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+                                <rect x="396" y="301" width="122" height="148" rx="8" fill="url(#quadPattern)" opacity="0.45"/>
+                                <!-- Square Quadrangle Podium -->
+                                <rect x="415" y="330" width="84" height="62" rx="6" fill="#0369a1" stroke="#ffffff" stroke-width="1.5"/>
+                                <text x="457" y="355" fill="#ffffff" font-size="10" font-weight="800" text-anchor="middle">SQUARE</text>
+                                <text x="457" y="369" fill="#fef08a" font-size="10" font-weight="800" text-anchor="middle">PODIUM</text>
+                                <text x="457" y="382" fill="#e0f2fe" font-size="8.2" font-weight="600" text-anchor="middle">Manthan • Rota Fest</text>
+                                <text x="457" y="412" fill="#0c4a6e" font-size="10" font-weight="800" text-anchor="middle">CENTRAL QUADRANGLE</text>
+                                <text x="457" y="426" fill="#0369a1" font-size="8.8" font-weight="700" text-anchor="middle">Flash Mobs • Celebs • Volleyball</text>
+                                <text x="457" y="440" fill="#075985" font-size="8.5" font-weight="600" text-anchor="middle">Civil Dept &amp; Multi-Room Labs</text>
+                            </g>
+
+                            <!-- Right Wing (East Wing: Labs, HOD/Faculty Cabins & Seminar Hall) -->
+                            <rect x="533" y="294" width="97" height="162" rx="8" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1" onclick="handleBuildingClick('main_block')" class="cursor-pointer"/>
+                            <text x="581" y="318" fill="#fef08a" font-size="10" font-weight="800" text-anchor="middle">EAST WING</text>
+                            <text x="581" y="336" fill="#e0f2fe" font-size="9" font-weight="600" text-anchor="middle">Multi-Room Labs</text>
+                            <text x="581" y="352" fill="#e0f2fe" font-size="9" font-weight="600" text-anchor="middle">HOD &amp; Faculty</text>
+                            <text x="581" y="367" fill="#e0f2fe" font-size="9" font-weight="600" text-anchor="middle">Cabins (Floors 1–7)</text>
+                            <text x="581" y="389" fill="#fde68a" font-size="9" font-weight="700" text-anchor="middle">Seminar Hall (2F)</text>
+                            <text x="581" y="405" fill="#fde68a" font-size="9" font-weight="700" text-anchor="middle">AIML Hall (7F)</text>
+                            <text x="581" y="425" fill="#bfdbfe" font-size="8.8" font-weight="600" text-anchor="middle">TEDx • Rotaract •</text>
+                            <text x="581" y="438" fill="#bfdbfe" font-size="8.8" font-weight="600" text-anchor="middle">Under 25 Club Boards</text>
+
+                            <!-- Bottom Front Wing & Main Entrance Lobby -->
+                            <rect x="285" y="464" width="345" height="76" rx="8" fill="#172554" stroke="#93c5fd" stroke-width="1.2" onclick="handleBuildingClick('entrance_lobby')" class="cursor-pointer"/>
+                            <rect x="294" y="470" width="92" height="20" rx="5" fill="#fbbf24"/>
+                            <text x="340" y="484" fill="#0f172a" font-size="9.5" font-weight="800" text-anchor="middle">7 FLOORS (G–7)</text>
+                            <text x="457" y="484" fill="#ffffff" font-size="12.5" font-weight="800" text-anchor="middle">MAIN ENTRANCE LOBBY &amp; REGISTRATION DESK</text>
+                            <text x="457" y="503" fill="#fde68a" font-size="10" font-weight="700" text-anchor="middle">Admissions &amp; Floor Help • Placement Board • Kannada Utsava Art Statue</text>
+                            <text x="457" y="522" fill="#bfdbfe" font-size="9.5" font-weight="600" text-anchor="middle">Merged Two-Half Architecture • Civil Wing • Indoor Games &amp; NCC (Ground)</text>
+                        </g>
+
+                        <!-- SEPARATE MECHANICAL BLOCK / WORKSHOP & PHYSICS LABS WING -->
+                        <g id="bldg-mech_workshop" onclick="handleBuildingClick('mech_workshop')" class="cursor-pointer" filter="url(#bldgShadow)">
+                            <rect x="675" y="135" width="235" height="135" rx="14" fill="#0f766e" stroke="#115e59" stroke-width="2.5"/>
+                            <rect x="685" y="143" width="84" height="19" rx="6" fill="#fbbf24"/>
+                            <text x="727" y="156" fill="#0f172a" font-size="9.5" font-weight="800" text-anchor="middle">MECH &amp; LABS</text>
+                            <text x="792" y="182" fill="#ffffff" font-size="13.5" font-weight="800" text-anchor="middle">MECHANICAL BLOCK</text>
+                            <text x="792" y="200" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">&amp; WORKSHOP WING</text>
+                            <text x="792" y="220" fill="#ccfbf1" font-size="10" font-weight="600" text-anchor="middle">Physics Dept &amp; Physics Labs</text>
+                            <text x="792" y="236" fill="#99f6e4" font-size="9.5" font-weight="600" text-anchor="middle">Machine Shop • CAD/CAM • RAI Labs</text>
+                            <text x="792" y="252" fill="#fde68a" font-size="9" font-weight="700" text-anchor="middle">2-Floor Central Library Access</text>
+                        </g>
+
+                        <!-- PHYSICAL EDUCATION, INDOOR SPORTS & NCC WING -->
+                        <g id="bldg-sports_ncc" onclick="handleBuildingClick('sports_ncc')" class="cursor-pointer" filter="url(#bldgShadow)">
+                            <rect x="830" y="295" width="185" height="125" rx="14" fill="#047857" stroke="#065f46" stroke-width="2"/>
+                            <text x="922" y="330" fill="#ffffff" font-size="12.5" font-weight="800" text-anchor="middle">SPORTS &amp; NCC WING</text>
+                            <text x="922" y="348" fill="#d1fae5" font-size="10" font-weight="600" text-anchor="middle">Table Tennis • Chess • Carrom</text>
+                            <text x="922" y="365" fill="#fef08a" font-size="9.5" font-weight="700" text-anchor="middle">NCC Unit (Republic / Indep. Day)</text>
+                            <text x="922" y="382" fill="#a7f3d0" font-size="9" font-weight="600" text-anchor="middle">Physical Education &amp; Digital Lib (26 PCs)</text>
+                        </g>
+
+                        <!-- BIT BOYS HOSTEL & GIRLS HOSTEL / PG GUIDE -->
+                        <g id="bldg-boys_hostel" onclick="handleBuildingClick('boys_hostel')" class="cursor-pointer" filter="url(#bldgShadow)">
+                            <rect x="845" y="445" width="180" height="145" rx="14" fill="#334155" stroke="#1e293b" stroke-width="2.5"/>
+                            <rect x="858" y="455" width="90" height="18" rx="5" fill="#94a3b8"/>
+                            <text x="903" y="467" fill="#0f172a" font-size="9.2" font-weight="800" text-anchor="middle">HOSTEL &amp; PG</text>
+                            <text x="935" y="497" fill="#ffffff" font-size="13.5" font-weight="800" text-anchor="middle">BIT BOYS HOSTEL</text>
+                            <text x="935" y="514" fill="#cbd5e1" font-size="9.5" font-weight="600" text-anchor="middle">On-Campus Mess &amp; Rooms</text>
+                            <text x="935" y="534" fill="#fde68a" font-size="9" font-weight="700" text-anchor="middle">Girls Hostel / PG Info:</text>
+                            <text x="935" y="548" fill="#e2e8f0" font-size="8.5" font-weight="500" text-anchor="middle">KIMS / Student PGs preferred</text>
+                            <text x="935" y="561" fill="#fca5a5" font-size="8.5" font-weight="600" text-anchor="middle">over costly K.R. Rd flats</text>
+                        </g>
+
+                        <!-- MAIN ENTRANCE GATE & FRONT PARKING / EVENT STAGE AREA -->
+                        <g id="bldg-main_gate" onclick="handleBuildingClick('main_gate')" class="cursor-pointer" filter="url(#bldgShadow)">
+                            <rect x="114" y="335" width="98" height="102" rx="12" fill="#dc2626" stroke="#991b1b" stroke-width="2"/>
+                            <text x="163" y="366" fill="#ffffff" font-size="11.5" font-weight="800" text-anchor="middle">MAIN GATE</text>
+                            <text x="163" y="382" fill="#fee2e2" font-size="9.2" font-weight="600" text-anchor="middle">K.R. Road Entry</text>
+                            <text x="163" y="399" fill="#fef08a" font-size="8.8" font-weight="700" text-anchor="middle">Front Parking &amp;</text>
+                            <text x="163" y="412" fill="#fef08a" font-size="8.8" font-weight="700" text-anchor="middle">Event Stage Area</text>
+                        </g>
+
+                        <!-- BIT CANTEEN (POPULAR MAIN GATE CANTEEN) -->
+                        <g id="bldg-bit_canteen" onclick="handleBuildingClick('bit_canteen')" class="cursor-pointer" filter="url(#bldgShadow)">
+                            <rect x="118" y="215" width="96" height="92" rx="12" fill="#ea580c" stroke="#9a3412" stroke-width="2"/>
+                            <text x="166" y="246" fill="#ffffff" font-size="11" font-weight="800" text-anchor="middle">BIT CANTEEN</text>
+                            <text x="166" y="262" fill="#fef08a" font-size="9" font-weight="700" text-anchor="middle">Popular Main Gate</text>
+                            <text x="166" y="277" fill="#ffedd5" font-size="8.8" font-weight="600" text-anchor="middle">Breakfast • Meals •</text>
+                            <text x="166" y="290" fill="#ffedd5" font-size="8.8" font-weight="600" text-anchor="middle">Daily Student Spot</text>
+                        </g>
+
+                        <!-- CUTLET CANTEEN (HIDDEN STUDENT FAVORITE CANTEEN) -->
+                        <g id="bldg-cutlet_canteen" onclick="handleBuildingClick('cutlet_canteen')" class="cursor-pointer" filter="url(#bldgShadow)">
+                            <rect x="118" y="468" width="98" height="92" rx="12" fill="#d97706" stroke="#92400e" stroke-width="2"/>
+                            <text x="167" y="498" fill="#ffffff" font-size="10.8" font-weight="800" text-anchor="middle">CUTLET CANTEEN</text>
+                            <text x="167" y="514" fill="#fef08a" font-size="8.8" font-weight="700" text-anchor="middle">Hidden Student Fav</text>
+                            <text x="167" y="529" fill="#fef3c7" font-size="8.5" font-weight="600" text-anchor="middle">Crispy Cutlets &amp;</text>
+                            <text x="167" y="542" fill="#fef3c7" font-size="8.5" font-weight="600" text-anchor="middle">Evening Snacks</text>
+                        </g>
+
+                        <!-- UDUPI UPAHAHA DARSHINI (NEAR KIMS / BACK SIDE) -->
+                        <g id="bldg-udupi_darshini" onclick="handleBuildingClick('udupi_darshini')" class="cursor-pointer" filter="url(#bldgShadow)">
+                            <rect x="680" y="596" width="165" height="64" rx="12" fill="#b45309" stroke="#78350f" stroke-width="2"/>
+                            <text x="762" y="622" fill="#ffffff" font-size="10.8" font-weight="800" text-anchor="middle">UDUPI UPAHAHA DARSHINI</text>
+                            <text x="762" y="639" fill="#fef3c7" font-size="9" font-weight="600" text-anchor="middle">Near KIMS Hospital / Back Side</text>
+                        </g>
+
+                        <!-- Compass Rose Indicator on Map -->
+                        <g transform="translate(1030, 155)">
+                            <circle cx="0" cy="0" r="24" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+                            <polygon points="0,-17 5,-3 0,-7 -5,-3" fill="#dc2626"/>
+                            <polygon points="0,17 5,3 0,7 -5,3" fill="#64748b"/>
+                            <text x="0" y="-19" font-size="9" font-weight="800" fill="#0f172a" text-anchor="middle">N</text>
+                        </g>
+
+                        <!-- ==================== DYNAMIC ROUTE & MARKERS LAYER ==================== -->
+                        <g id="route-layer"></g>
+                        <g id="markers-layer"></g>
+                    </g>
+                </svg>
+            </div>
+
+            <!-- Bottom-Left Map Legend -->
+            <div class="hidden sm:flex items-center gap-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-md rounded-xl px-3.5 py-2 absolute bottom-3 left-3 z-10 text-xs">
+                <span class="font-bold text-slate-600 dark:text-slate-300">Legend:</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block"></span> Main Blk (7F &amp; Quad)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-teal-600 inline-block"></span> Mech &amp; Physics</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-orange-500 inline-block"></span> Canteens &amp; Udupi</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span> Sports &amp; NCC</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-900 inline-block"></span> Metro (~500m)</span>
+            </div>
+
+            <!-- Bottom-Right Zoom & Pan Controls -->
+            <div class="absolute bottom-3 right-3 z-10 flex flex-col gap-1.5 bg-white/95 backdrop-blur-md border border-slate-200 shadow-md rounded-xl p-1.5">
+                <button onclick="zoomMap(0.2)" title="Zoom In" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 font-bold">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                </button>
+                <button onclick="zoomMap(-0.2)" title="Zoom Out" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 font-bold">
+                    <i data-lucide="minus" class="w-4 h-4"></i>
+                </button>
+                <div class="h-px bg-slate-200 mx-1"></div>
+                <button onclick="resetMapCamera()" title="Fit Campus to Screen" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700">
+                    <i data-lucide="maximize-2" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </main>
+
+        <!-- RIGHT DRAWER / PANEL: Active Route Turn-by-Turn OR Selected Facility Details -->
+        <aside id="right-panel"
+            class="hidden lg:flex w-[360px] xl:w-[390px] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex-col z-20 shrink-0 h-full shadow-sm overflow-hidden">
+            <!-- Populated dynamically when a facility or route is active -->
+        </aside>
+
+        <!-- MOBILE BOTTOM SHEET / MODAL FOR DETAILS & DIRECTIONS -->
+        <div id="mobile-drawer" class="hidden lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white dark:bg-slate-900 rounded-t-2xl shadow-2xl border-t border-slate-200 dark:border-slate-700 max-h-[75vh] flex flex-col">
+            <div class="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto my-2.5 shrink-0"></div>
+            <div id="mobile-drawer-content" class="flex-1 overflow-y-auto px-4 pb-6">
+                <!-- Mirrors right-panel content on mobile/tablet -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 7-FLOOR & ELEVATOR DIRECTORY MODAL -->
+    <div id="floor-guide-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700">
+            <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i data-lucide="layers" class="w-5 h-5 text-amber-400"></i>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold">BIT 7-Floor Academic, Lab &amp; Elevator Directory</h2>
+                        <p class="text-xs text-slate-300">Ground to 7th Floor • 4 Elevators (Teachers/Girls, General, Odd, Even) + Stairwells &amp; Merged Two-Half Block</p>
+                    </div>
+                </div>
+                <button onclick="toggleFloorGuideModal(false)" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="floor-guide-modal-body" class="p-5 overflow-y-auto space-y-3 bg-slate-50 dark:bg-slate-950">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Banner (Replaces alert()) -->
+    <div id="toast-box" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-xl border border-slate-700 flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-amber-400"></i>
+        <span id="toast-message">Notification</span>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. CAMPUS DATA MODEL: LOCATIONS, DEPARTMENTS, FLOORS & ROUTING GRAPH
+        // =========================================================================
+
+        const CATEGORIES = [
+            { id: 'ALL', label: 'All Facilities' },
+            { id: 'Academic Blocks', label: 'Academic & Floors' },
+            { id: 'Labs & Library', label: 'Labs & Library' },
+            { id: 'Food & Banking', label: 'Canteens & Bank' },
+            { id: 'Hostels & Sports', label: 'Sports, NCC & Hostel' },
+            { id: 'Admin & Health', label: 'Transit, Clubs & Admin' }
+        ];
+
+        const ELEVATOR_SYSTEM_SUMMARY = [
+            'Lift 1: Teachers & Girls Reserved Elevator',
+            'Lift 2: General / All-Access Elevator',
+            'Lift 3: Odd Floors Elevator (1, 3, 5, 7)',
+            'Lift 4: Even Floors Elevator (G/2, 4, 6)',
+            'Stairwells & Fire Hose Partition Seam between two merged half-buildings'
+        ];
+
+        // 7-Floor Vertical Directory incorporating all tour details
+        const FLOOR_DIRECTORY = [
+            {
+                floor: 'G',
+                label: 'Ground Floor',
+                mainBlock: 'Main Entrance Registration/Help Desk, Placement Board, Kannada Utsava Statue, Square Quadrangle & Podium, Physical Education & Sports (TT, Chess, Carrom), NCC Wing, Reading/Digital Library (26 PCs), Civil Dept & Multi-Room Labs',
+                mechBlock: 'Mechanical Workshop, Machine Shop & Labs, Physics Dept & Physics Labs, 2-Floor Central Library Ground Access (Frank sir)'
+            },
+            {
+                floor: '1',
+                label: '1st Floor',
+                mainBlock: 'Civil Engineering Dept Staff Room & Classrooms, Canara Bank & ATM, Quadrangle/Manthan View Wing, HOD/Faculty Cabins & Multi-Room Labs',
+                mechBlock: 'Mechanical & Physics Lab Wing, Central Library Upper Reading/Research Tier (~8:00 AM – 8:30 PM)'
+            },
+            {
+                floor: '2',
+                label: '2nd Floor',
+                mainBlock: '1st-Year Common Classrooms, Seminar Hall, Training & Placement Center (est. 1994, TPO Dr. Raparthi H.N., training hall & 2 jammer-shielded interview/conference rooms used by TEDx BIT Bangalore, BIT Placement Club, Rotaract, Under 25)',
+                mechBlock: 'Upper Mechanical & Lab Wing, HOD/Faculty Sections'
+            },
+            {
+                floor: '3',
+                label: '3rd Floor',
+                mainBlock: 'Department of Mathematics, Department of Chemistry, HOD/Faculty Sections & Multi-Room Labs',
+                mechBlock: 'Adjacent Mechanical / Physics & Lab Wing Connectivity'
+            },
+            {
+                floor: '4',
+                label: '4th Floor',
+                mainBlock: 'Electronics Departments — ECE, EEE, ETE Classes & Laboratories, Faculty/HOD Cabins',
+                mechBlock: 'Lab & Research Connectivity across Merged Wing Seam'
+            },
+            {
+                floor: '5',
+                label: '5th Floor',
+                mainBlock: 'Computer Science & Engineering (CSE) Department, End-Wing Computer/Engineering Labs & Faculty Cabins',
+                mechBlock: 'Technical Computing & Project Labs'
+            },
+            {
+                floor: '6',
+                label: '6th Floor',
+                mainBlock: 'Information Science & Engineering (ISE), MBA & MCA Departments, Upper Floor Connectivity',
+                mechBlock: 'Research & Advanced Computing Wing'
+            },
+            {
+                floor: '7',
+                label: '7th Floor',
+                mainBlock: 'Artificial Intelligence & Machine Learning (AIML, est. 2020), CSE Specializations, Robotics & AI (RAI), AIML Seminar Hall, Faculty/HOD Sections, Scenic Lookout & Strong 4G/5G Mobile Network Spot',
+                mechBlock: 'Top-Level Lookout & Campus Panorama Viewpoint'
+            }
+        ];
+
+        // Detailed Campus Facilities & Departments (mapped to building coordinates + indoor floor metadata)
+        const CAMPUS_LOCATIONS = [
+            {
+                id: 'metro_station',
+                name: 'National College Metro Station & BMTC Transit',
+                shortName: 'National College Metro',
+                category: 'Admin & Health',
+                buildingId: 'metro_station',
+                buildingName: 'K.R. Road Transit Corridor',
+                floor: 'Street / Metro Level',
+                floorNum: 'G',
+                hours: 'Metro: ~5:00 AM – 11:00 PM | BMTC: Frequent',
+                nodeId: 'n_metro',
+                coords: { x: 187, y: 82 },
+                description: 'Located ~500 m (~2 min walk) from BIT along K.R. Road, supported by frequent BMTC bus routes connecting directly to V.V. Puram and Central Bengaluru.',
+                services: ['~500 m / ~2 min walk', 'Namma Metro Green Line', 'BMTC Bus Connectivity', 'K.R. Road Approach']
+            },
+            {
+                id: 'main_gate',
+                name: 'Main Gate, Front Parking & Event Stage Area',
+                shortName: 'Main Gate & Stage Area',
+                category: 'Admin & Health',
+                buildingId: 'main_gate',
+                buildingName: 'K.R. Road Campus Frontage',
+                floor: 'Ground Level',
+                floorNum: 'G',
+                hours: 'Open Daily (Events & Security)',
+                nodeId: 'n_main_gate',
+                coords: { x: 163, y: 385 },
+                description: 'Main campus entrance on K.R. Road with front parking/event stage area and immediate access to the Main Entrance Lobby, BIT Canteen, and Cutlet Canteen.',
+                services: ['Front Parking Area', 'Event Stage Zone', 'K.R. Road Main Gate', 'Security Access']
+            },
+            {
+                id: 'entrance_lobby',
+                name: 'Main Entrance Lobby, Registration Desk & Kannada Statue',
+                shortName: 'Main Entrance Lobby',
+                category: 'Admin & Health',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block (Ground)',
+                floor: 'Ground Floor',
+                floorNum: 'G',
+                hours: '8:00 AM – 6:00 PM',
+                nodeId: 'n_lobby',
+                coords: { x: 457, y: 502 },
+                description: 'Features the Registration/Help Desk (floor directory & admissions guidance), placement notice board, and student-crafted Kannada Utsava art statue inside the merged two-half building structure.',
+                services: ['Registration & Floor Help Desk', 'Placement Board', 'Kannada Utsava Art Statue', 'Merged Two-Half Block Seam']
+            },
+            {
+                id: 'quadrangle',
+                name: 'Square Central Quadrangle & Quadrangle Podium',
+                shortName: 'Quadrangle & Podium',
+                category: 'Hostels & Sports',
+                buildingId: 'quadrangle',
+                buildingName: 'Inner Square Courtyard',
+                floor: 'Ground Level',
+                floorNum: 'G',
+                hours: 'Open Daily',
+                nodeId: 'n_quadrangle',
+                coords: { x: 457, y: 375 },
+                description: 'Inner square quadrangle inside the rectangular outer building layout. Hosts the Quadrangle Podium for Manthan stage, Rota Fest, flash mobs, celebrity visits, and casual volleyball/recreation.',
+                services: ['Quadrangle Podium', 'Manthan & Rota Fest Stage', 'Flash Mobs & Celebrity Visits', 'Volleyball & Recreation']
+            },
+            {
+                id: 'elevator_bank',
+                name: '4-Elevator Bank, Stairwells & Fire Hose Seam',
+                shortName: '4 Lifts & Fire Hose Seam',
+                category: 'Academic Blocks',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block Core',
+                floor: 'Ground to 7th Floor',
+                floorNum: 'ALL',
+                hours: 'Academic Hours (Mon–Sat)',
+                nodeId: 'n_lifts',
+                coords: { x: 333, y: 375 },
+                description: 'Four elevators—(1) Teachers & Girls reserved lift, (2) General/all-access lift, (3) Odd-floor lift, and (4) Even-floor lift—paired with stairwells and the fire hose/hydrant partition marking the seam between two merged half-buildings.',
+                services: ['Teachers & Girls Lift', 'General All-Access Lift', 'Odd & Even Floor Lifts', 'Fire Hose / Merged Wing Seam']
+            },
+            {
+                id: 'bit_canteen',
+                name: 'BIT Canteen (Popular Main Gate Canteen)',
+                shortName: 'BIT Canteen (Main Gate)',
+                category: 'Food & Banking',
+                buildingId: 'bit_canteen',
+                buildingName: 'Main Gate Wing',
+                floor: 'Ground Floor',
+                floorNum: 'G',
+                hours: '7:30 AM – 5:30 PM',
+                nodeId: 'n_bit_canteen',
+                coords: { x: 166, y: 260 },
+                description: 'Popular main gate canteen serving daily breakfast, meals, tea/coffee, and quick student bites near K.R. Road.',
+                services: ['Breakfast & Lunch Meals', 'Tea, Coffee & Snacks', 'Main Gate Convenience', 'Student Hangout']
+            },
+            {
+                id: 'cutlet_canteen',
+                name: 'Cutlet Canteen (Hidden Student-Favorite Canteen)',
+                shortName: 'Cutlet Canteen',
+                category: 'Food & Banking',
+                buildingId: 'cutlet_canteen',
+                buildingName: 'South-West Campus Wing',
+                floor: 'Ground Floor',
+                floorNum: 'G',
+                hours: '8:30 AM – 5:30 PM',
+                nodeId: 'n_cutlet_canteen',
+                coords: { x: 167, y: 514 },
+                description: 'Hidden student-favorite canteen known among BITians for hot cutlets, quick snacks, and relaxed breaks away from the main crowd.',
+                services: ['Signature Hot Cutlets', 'Hidden Student Favorite', 'Evening & Break Snacks', 'Casual Seating']
+            },
+            {
+                id: 'udupi_darshini',
+                name: 'Udupi Upahara Darshini (Near KIMS / Back Side)',
+                shortName: 'Udupi Upahara Darshini',
+                category: 'Food & Banking',
+                buildingId: 'udupi_darshini',
+                buildingName: 'KIMS / Back Side Approach',
+                floor: 'Ground Level',
+                floorNum: 'G',
+                hours: '7:00 AM – 9:30 PM',
+                nodeId: 'n_udupi',
+                coords: { x: 762, y: 628 },
+                description: 'Darshini-style eatery near KIMS Hospital on the back/south side of campus offering quick tiffins, dosas, coffee, and meals.',
+                services: ['Near KIMS / Back Side', 'Darshini Tiffins & Meals', 'Filter Coffee', 'Quick Service']
+            },
+            {
+                id: 'canara_bank_1f',
+                name: 'Canara Bank & ATM (1st Floor Main Block)',
+                shortName: 'Canara Bank & ATM (1F)',
+                category: 'Food & Banking',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block',
+                floor: '1st Floor',
+                floorNum: '1',
+                hours: 'Bank: 10:00 AM – 4:00 PM | ATM: Active',
+                nodeId: 'n_lobby',
+                coords: { x: 333, y: 416 },
+                description: 'On-campus Canara Bank branch and ATM on the 1st Floor of the Main Academic Block for fee payments, student banking, and cash access.',
+                services: ['Canara Bank Branch (1F)', 'On-Campus ATM', 'Fee & Student Banking', 'Quadrangle View Wing']
+            },
+            {
+                id: 'central_library',
+                name: 'Central Library (2-Floor, Frank Sir) & Digital Lib (26 PCs)',
+                shortName: 'Central & Digital Library',
+                category: 'Labs & Library',
+                buildingId: 'main_block',
+                buildingName: 'Library & Ground Digital Wing',
+                floor: 'Ground (26 PCs) & 2-Floor Central Lib',
+                floorNum: 'G',
+                hours: '~8:00 AM – 8:30 PM',
+                nodeId: 'n_library',
+                coords: { x: 457, y: 263 },
+                description: 'Includes Ground Floor reading/recreation area & digital library (26+ systems) plus the 2-floor Central Library (open ~8:00 AM – 8:30 PM) with rare books and senior/faculty/PhD research papers on data science, automation, quadcams, and drones (Library Head: Frank sir).',
+                services: ['2-Floor Central Library (~8 AM–8:30 PM)', 'Digital Library (26+ Systems)', 'Rare Books & PhD/Faculty Papers', 'Library Head: Frank Sir']
+            },
+            {
+                id: 'mech_workshop',
+                name: 'Mechanical Block / Workshop & Physics Dept / Labs',
+                shortName: 'Mech Workshop & Physics Labs',
+                category: 'Labs & Library',
+                buildingId: 'mech_workshop',
+                buildingName: 'Separate Mechanical & Physics Wing',
+                floor: 'Ground & Multi-Level Labs',
+                floorNum: 'G',
+                hours: '8:30 AM – 5:30 PM',
+                nodeId: 'n_mech',
+                coords: { x: 792, y: 205 },
+                description: 'Separate Mechanical Block / Workshop wing alongside the Physics Department and Physics Labs, with multi-room lab spaces and adjacent library/research connectivity.',
+                services: ['Mechanical Workshop & Labs', 'Physics Dept & Physics Labs', 'Multi-Room Lab Spaces', 'Adjacent to Central Library']
+            },
+            {
+                id: 'sports_ncc',
+                name: 'Physical Education, Sports (TT, Chess, Carrom) & NCC Wing',
+                shortName: 'Sports & NCC Wing',
+                category: 'Hostels & Sports',
+                buildingId: 'sports_ncc',
+                buildingName: 'Ground Floor Sports & NCC Zone',
+                floor: 'Ground Floor',
+                floorNum: 'G',
+                hours: '7:00 AM – 6:30 PM',
+                nodeId: 'n_sports',
+                coords: { x: 922, y: 355 },
+                description: 'Ground floor Physical Education & Sports Center with table tennis, chess, carrom, and indoor games, plus the active NCC wing known for Republic Day and Independence Day parades.',
+                services: ['Table Tennis, Chess & Carrom', 'Physical Education Center', 'NCC Wing (Republic & Indep. Day)', 'Indoor Recreation']
+            },
+            {
+                id: 'boys_hostel',
+                name: 'BIT Boys Hostel & Girls Hostel / PG Guidance',
+                shortName: 'Boys Hostel & Girls PG Guide',
+                category: 'Hostels & Sports',
+                buildingId: 'boys_hostel',
+                buildingName: 'Residential & Accommodation Guide',
+                floor: 'Ground & Upper Floors',
+                floorNum: 'G',
+                hours: '24/7 Residential',
+                nodeId: 'n_hostel',
+                coords: { x: 935, y: 515 },
+                description: 'BIT Boys Hostel is located on campus. For girls/PG accommodation, students commonly look around KIMS / nearby student areas rather than costly immediate K.R. Road flats.',
+                services: ['Boys Hostel on Campus', 'Girls Hostel / PG Guidance', 'KIMS / Nearby Student PGs', 'Avoids Costly K.R. Rd Flats']
+            },
+            {
+                id: 'civil_dept_1f',
+                name: 'Civil Department Staff Room, Classrooms & Labs (G–1F)',
+                shortName: 'Civil Dept & Labs (G–1F)',
+                category: 'Academic Blocks',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block',
+                floor: 'Ground & 1st Floor',
+                floorNum: '1',
+                hours: '8:30 AM – 5:00 PM',
+                nodeId: 'n_lobby',
+                coords: { x: 457, y: 440 },
+                description: 'Civil Engineering department staff room, classrooms, and multi-room labs overlooking the Quadrangle and Manthan stage area.',
+                services: ['Civil Staff Room & Classes', 'Multi-Room Civil Labs', 'Quadrangle View Wing', 'HOD / Faculty Section']
+            },
+            {
+                id: 'placement_2f',
+                name: '1st-Year Rooms, Seminar Hall & Placement Cell (Dr. Raparthi H.N.)',
+                shortName: '2nd Flr: 1st-Yr, Seminar & T&P',
+                category: 'Admin & Health',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block',
+                floor: '2nd Floor',
+                floorNum: '2',
+                hours: '9:00 AM – 5:00 PM',
+                nodeId: 'n_lifts',
+                coords: { x: 380, y: 278 },
+                description: '2nd Floor features 1st-year common classrooms, Seminar Hall, and the Training & Placement Center (est. 1994, TPO Dr. Raparthi H.N.) with training hall and two jammer-shielded interview/conference rooms used by TEDx BIT Bangalore, BIT Placement Club, Rotaract, and Under 25.',
+                services: ['T&P Cell (est. 1994, Dr. Raparthi H.N.)', '2 Jammer-Shielded Rooms', '1st-Year Rooms & Seminar Hall', 'TEDx, Placement, Rotaract & Under 25']
+            },
+            {
+                id: 'maths_chem_3f',
+                name: 'Department of Mathematics & Department of Chemistry (3rd Floor)',
+                shortName: 'Maths & Chemistry Depts (3F)',
+                category: 'Academic Blocks',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block',
+                floor: '3rd Floor',
+                floorNum: '3',
+                hours: '8:30 AM – 5:00 PM',
+                nodeId: 'n_lifts',
+                coords: { x: 425, y: 278 },
+                description: '3rd Floor houses the Department of Mathematics and Department of Chemistry along with faculty/HOD sections and multi-room lab spaces.',
+                services: ['Department of Mathematics', 'Department of Chemistry', 'Faculty & HOD Sections', 'Odd Lift (Lift 3)']
+            },
+            {
+                id: 'ece_eee_ete_4f',
+                name: 'Electronics Departments — ECE, EEE & ETE (4th Floor)',
+                shortName: 'ECE, EEE & ETE Depts (4F)',
+                category: 'Academic Blocks',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block',
+                floor: '4th Floor',
+                floorNum: '4',
+                hours: '8:30 AM – 5:30 PM',
+                nodeId: 'n_lifts',
+                coords: { x: 470, y: 278 },
+                description: '4th Floor houses the electronics departments—ECE, EEE, and ETE—with classrooms, electronics/electrical laboratories, and faculty cabins.',
+                services: ['ECE, EEE & ETE Classes', 'Electronics & Circuit Labs', 'Faculty & HOD Cabins', 'Even Lift (Lift 4)']
+            },
+            {
+                id: 'cse_dept_5f',
+                name: 'Computer Science & Engineering (CSE) Dept & Labs (5th Floor)',
+                shortName: 'CSE Dept & Labs (5F)',
+                category: 'Academic Blocks',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block',
+                floor: '5th Floor',
+                floorNum: '5',
+                hours: '8:30 AM – 6:00 PM',
+                nodeId: 'n_lifts',
+                coords: { x: 515, y: 278 },
+                description: '5th Floor houses the Computer Science & Engineering (CSE) department, end-wing computer/engineering labs, and faculty sections.',
+                services: ['CSE Department (5th Floor)', 'End-Wing Computer Labs', 'Faculty & HOD Sections', 'Odd Lift (Lift 3)']
+            },
+            {
+                id: 'ise_mba_mca_6f',
+                name: 'Information Science (ISE), MBA & MCA Depts (6th Floor)',
+                shortName: 'ISE, MBA & MCA Depts (6F)',
+                category: 'Academic Blocks',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block',
+                floor: '6th Floor',
+                floorNum: '6',
+                hours: '8:30 AM – 6:00 PM',
+                nodeId: 'n_lifts',
+                coords: { x: 555, y: 278 },
+                description: '6th Floor hosts Information Science & Engineering (ISE) alongside MBA and MCA departments with upper-floor connectivity.',
+                services: ['ISE Department (6th Floor)', 'MBA & MCA Departments', 'Upper Floor Connectivity', 'Even Lift (Lift 4)']
+            },
+            {
+                id: 'aiml_rai_7f',
+                name: 'AIML (est. 2020), CSE Specs, RAI, Seminar Hall & Scenic Lookout (7F)',
+                shortName: 'AIML, RAI & Scenic Lookout (7F)',
+                category: 'Labs & Library',
+                buildingId: 'main_block',
+                buildingName: 'Main Academic Block (7th Floor)',
+                floor: '7th Floor',
+                floorNum: '7',
+                hours: '8:30 AM – 6:30 PM',
+                nodeId: 'n_lifts',
+                coords: { x: 595, y: 246 },
+                description: 'Top 7th Floor featuring Artificial Intelligence & Machine Learning (AIML, est. 2020), CSE Specializations, Robotics & AI (RAI), AIML Seminar Hall, faculty/HOD sections, and the scenic lookout spot with strong 4G/5G mobile network.',
+                services: ['AIML (est. 2020) & CSE Specs', 'Robotics & AI (RAI) & AIML Hall', 'Scenic Lookout & 4G/5G Spot', 'Faculty & HOD Sections']
+            }
+        ];
+
+        // =========================================================================
+        // 2. CAMPUS WALKWAY GRAPH FOR DIJKSTRA SHORTEST-PATH ROUTING
+        // =========================================================================
+
+        const GRAPH_NODES = {
+            n_metro:            { x: 187, y: 118, label: 'K.R. Road Metro Walk Access (~500m)' },
+            n_bit_canteen:      { x: 235, y: 260, label: 'BIT Canteen Walkway' },
+            n_main_gate:        { x: 163, y: 385, label: 'Main Gate & Event Stage Area' },
+            n_junc_west_mid:    { x: 235, y: 385, label: 'West Corridor Junction' },
+            n_cutlet_canteen:   { x: 235, y: 514, label: 'Cutlet Canteen Walkway' },
+            n_junc_nw:          { x: 235, y: 190, label: 'North-West Library & Lift Junction' },
+            n_library:          { x: 457, y: 190, label: 'Central Library & Upper Wing Access' },
+            n_mech:             { x: 795, y: 190, label: 'Mechanical Block & Physics Wing Path' },
+            n_lifts:            { x: 333, y: 294, label: '4-Elevator Bank & Fire Hose Seam' },
+            n_quadrangle:       { x: 457, y: 385, label: 'Square Quadrangle & Podium Walkway' },
+            n_lobby:            { x: 457, y: 550, label: 'Main Entrance Lobby & Registration Desk' },
+            n_junc_east_mid:    { x: 795, y: 385, label: 'East Corridor Junction' },
+            n_sports:           { x: 830, y: 355, label: 'Sports & NCC Wing Entrance' },
+            n_junc_hostel:      { x: 795, y: 495, label: 'Hostel & South Corridor Junction' },
+            n_hostel:           { x: 845, y: 495, label: 'BIT Boys Hostel Entrance' },
+            n_junc_south:       { x: 650, y: 585, label: 'South KIMS / Udupi Darshini Junction' },
+            n_udupi:            { x: 762, y: 596, label: 'Udupi Upahara Darshini Approach' }
+        };
+
+        const GRAPH_EDGES = [
+            ['n_metro', 'n_junc_nw'],
+            ['n_junc_nw', 'n_bit_canteen'],
+            ['n_bit_canteen', 'n_junc_west_mid'],
+            ['n_main_gate', 'n_junc_west_mid'],
+            ['n_junc_west_mid', 'n_cutlet_canteen'],
+            ['n_cutlet_canteen', 'n_junc_south'],
+            ['n_junc_nw', 'n_library'],
+            ['n_library', 'n_mech'],
+            ['n_junc_nw', 'n_lifts'],
+            ['n_lifts', 'n_quadrangle'],
+            ['n_junc_west_mid', 'n_quadrangle'],
+            ['n_quadrangle', 'n_junc_east_mid'],
+            ['n_quadrangle', 'n_lobby'],
+            ['n_lobby', 'n_junc_south'],
+            ['n_mech', 'n_junc_east_mid'],
+            ['n_junc_east_mid', 'n_sports'],
+            ['n_junc_east_mid', 'n_junc_hostel'],
+            ['n_junc_hostel', 'n_hostel'],
+            ['n_junc_hostel', 'n_junc_south'],
+            ['n_junc_south', 'n_udupi']
+        ];
+
+        const METERS_PER_UNIT = 0.34;
+
+        // =========================================================================
+        // 3. APPLICATION STATE
+        // =========================================================================
+
+        const state = {
+            selectedCategory: 'ALL',
+            searchQuery: '',
+            selectedFloor: 'ALL',
+            selectedLocationId: 'entrance_lobby',
+            fromLocationId: '',
+            toLocationId: '',
+            activeRoute: null,
+            darkMode: false,
+            scale: 1,
+            translateX: 0,
+            translateY: 0,
+            isDragging: false,
+            dragStartX: 0,
+            dragStartY: 0
+        };
+
+        // =========================================================================
+        // 4. INITIALIZATION & UI RENDERING
+        // =========================================================================
+
+        document.addEventListener('DOMContentLoaded', () => {
+            populateDropdowns();
+            renderCategoryChips();
+            renderFloorSelectorPills();
+            renderFloorGuideModal();
+            renderFacilityList();
+            setupMapPanZoom();
+            selectLocation('entrance_lobby', false);
+            lucide.createIcons();
+        });
+
+        function toggleTheme() {
+            state.darkMode = !state.darkMode;
+            document.documentElement.classList.toggle('dark', state.darkMode);
+            const icon = document.getElementById('theme-icon');
+            const label = document.getElementById('theme-label');
+            if (icon) icon.setAttribute('data-lucide', state.darkMode ? 'sun' : 'moon');
+            if (label) label.textContent = state.darkMode ? 'Light' : 'Dark';
+            lucide.createIcons();
+            showToast(state.darkMode ? 'Dark mode enabled' : 'Light mode enabled');
+        }
+
+        function populateDropdowns() {
+            const selectFrom = document.getElementById('select-from');
+            const selectTo = document.getElementById('select-to');
+
+            const groups = {
+                'Transit, Gates, Canteens, Quadrangle & Landmarks': CAMPUS_LOCATIONS.filter(l =>
+                    !['civil_dept_1f', 'placement_2f', 'maths_chem_3f', 'ece_eee_ete_4f', 'cse_dept_5f', 'ise_mba_mca_6f', 'aiml_rai_7f'].includes(l.id)
+                ),
+                '7-Floor Departments, Labs & Placement Cell (G–7F)': CAMPUS_LOCATIONS.filter(l =>
+                    ['civil_dept_1f', 'placement_2f', 'maths_chem_3f', 'ece_eee_ete_4f', 'cse_dept_5f', 'ise_mba_mca_6f', 'aiml_rai_7f'].includes(l.id)
+                )
+            };
+
+            [selectFrom, selectTo].forEach((sel, idx) => {
+                sel.innerHTML = `<option value="">${idx === 0 ? 'Select Starting Point (From)...' : 'Select Destination (To)...'}</option>`;
+                Object.entries(groups).forEach(([groupLabel, items]) => {
+                    const optGroup = document.createElement('optgroup');
+                    optGroup.label = groupLabel;
+                    items.forEach(loc => {
+                        const opt = document.createElement('option');
+                        opt.value = loc.id;
+                        opt.textContent = `${loc.shortName} (${loc.floorNum === 'ALL' ? 'G–7F' : loc.floor})`;
+                        optGroup.appendChild(opt);
+                    });
+                    sel.appendChild(optGroup);
+                });
+            });
+        }
+
+        function renderCategoryChips() {
+            const container = document.getElementById('category-chips');
+            container.innerHTML = CATEGORIES.map(cat => {
+                const active = state.selectedCategory === cat.id;
+                return `
+                    <button onclick="setCategory('${cat.id}')"
+                        class="px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition border ${
+                            active
+                                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                        }">
+                        ${cat.label}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderFloorSelectorPills() {
+            const container = document.getElementById('floor-selector-pills');
+            const floors = ['ALL', 'G', '1', '2', '3', '4', '5', '6', '7'];
+            container.innerHTML = floors.map(f => {
+                const active = state.selectedFloor === f;
+                const label = f === 'ALL' ? 'All' : (f === 'G' ? 'G' : `${f}F`);
+                return `
+                    <button onclick="selectFloorFilter('${f}')"
+                        class="px-2 py-0.5 rounded-md text-xs font-bold transition ${
+                            active
+                                ? 'bg-indigo-600 text-white shadow-sm'
+                                : 'bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                        }">
+                        ${label}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderFloorGuideModal() {
+            const body = document.getElementById('floor-guide-modal-body');
+            const liftCard = `
+                <div class="bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-300 dark:border-amber-700 p-3.5 shadow-sm">
+                    <div class="text-xs font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-300 mb-1.5 flex items-center gap-1.5">
+                        <i data-lucide="arrow-up-down" class="w-4 h-4"></i>
+                        Elevator Bank &amp; Merged Two-Half Building Architecture
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${ELEVATOR_SYSTEM_SUMMARY.map(item => `
+                            <span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-amber-200 dark:border-amber-800 text-xs font-medium">${item}</span>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+
+            body.innerHTML = liftCard + FLOOR_DIRECTORY.map(item => `
+                <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm flex flex-col sm:flex-row gap-3 items-start">
+                    <div class="px-3 py-1.5 rounded-lg bg-indigo-900 text-amber-300 font-extrabold text-xs sm:text-sm shrink-0 min-w-[95px] text-center">
+                        ${item.label}
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1 w-full">
+                        <div class="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 rounded-lg p-2.5">
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300 mb-0.5">Main Block, Quadrangle &amp; Depts</div>
+                            <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">${item.mainBlock}</p>
+                        </div>
+                        <div class="bg-teal-50/70 dark:bg-teal-950/30 border border-teal-100 dark:border-teal-900 rounded-lg p-2.5">
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300 mb-0.5">Mech Workshop, Physics &amp; Library Wing</div>
+                            <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">${item.mechBlock}</p>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderFacilityList() {
+            const listEl = document.getElementById('facility-list');
+            const query = state.searchQuery.trim().toLowerCase();
+
+            const filtered = CAMPUS_LOCATIONS.filter(loc => {
+                const matchesCategory = state.selectedCategory === 'ALL' || loc.category === state.selectedCategory;
+                const matchesFloor = state.selectedFloor === 'ALL' || loc.floorNum === state.selectedFloor || loc.floorNum === 'ALL';
+                const matchesQuery = !query ||
+                    loc.name.toLowerCase().includes(query) ||
+                    loc.shortName.toLowerCase().includes(query) ||
+                    loc.buildingName.toLowerCase().includes(query) ||
+                    loc.description.toLowerCase().includes(query) ||
+                    loc.services.some(s => s.toLowerCase().includes(query));
+
+                return matchesCategory && matchesFloor && matchesQuery;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 px-4 bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
+                        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">No matching campus locations</p>
+                        <p class="text-xs text-slate-500 mt-1">Try searching for CSE, AIML, ISE, Cutlet Canteen, Frank sir, or Metro.</p>
+                        <button onclick="resetFilters()" class="mt-3 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg">Reset Filters</button>
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(loc => {
+                const isSelected = state.selectedLocationId === loc.id;
+                const badgeColor = getCategoryBadgeStyle(loc.category);
+                return `
+                    <div onclick="selectLocation('${loc.id}', true)"
+                        class="p-3 rounded-xl border transition cursor-pointer bg-white dark:bg-slate-900 hover:border-blue-400 hover:shadow-sm ${
+                            isSelected ? 'border-blue-600 ring-2 ring-blue-500/20 bg-blue-50/30 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-800'
+                        }">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${badgeColor}">${loc.category}</span>
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                        ${loc.floor}
+                                    </span>
+                                </div>
+                                <h4 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 mt-1.5 leading-snug">${loc.name}</h4>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">${loc.buildingName}</p>
+                            </div>
+                            <button onclick="event.stopPropagation(); quickNavigateTo('${loc.id}')" title="Directions to here"
+                                class="shrink-0 p-2 rounded-lg bg-blue-50 dark:bg-blue-950 hover:bg-blue-600 text-blue-600 dark:text-blue-300 hover:text-white transition">
+                                <i data-lucide="corner-up-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function getCategoryBadgeStyle(category) {
+            switch (category) {
+                case 'Academic Blocks': return 'bg-blue-100 text-blue-800';
+                case 'Labs & Library': return 'bg-violet-100 text-violet-800';
+                case 'Food & Banking': return 'bg-amber-100 text-amber-800';
+                case 'Hostels & Sports': return 'bg-emerald-100 text-emerald-800';
+                case 'Admin & Health': return 'bg-rose-100 text-rose-800';
+                default: return 'bg-slate-100 text-slate-800';
+            }
+        }
+
+        // =========================================================================
+        // 5. FILTERING, FLOOR SELECTION & LOCATION DETAILS PANEL
+        // =========================================================================
+
+        function setCategory(catId) {
+            state.selectedCategory = catId;
+            renderCategoryChips();
+            renderFacilityList();
+        }
+
+        function filterFacilities() {
+            const input = document.getElementById('search-input');
+            state.searchQuery = input.value;
+            document.getElementById('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
+            renderFacilityList();
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            state.searchQuery = '';
+            document.getElementById('btn-clear-search').classList.add('hidden');
+            renderFacilityList();
+        }
+
+        function resetFilters() {
+            state.selectedCategory = 'ALL';
+            state.selectedFloor = 'ALL';
+            clearSearch();
+            renderCategoryChips();
+            renderFloorSelectorPills();
+            updateFloorBanner();
+            renderFacilityList();
+        }
+
+        function selectFloorFilter(floorCode) {
+            state.selectedFloor = floorCode;
+            renderFloorSelectorPills();
+            updateFloorBanner();
+            renderFacilityList();
+        }
+
+        function updateFloorBanner() {
+            const banner = document.getElementById('floor-banner');
+            if (state.selectedFloor === 'ALL') {
+                banner.classList.add('hidden');
+                return;
+            }
+            const floorData = FLOOR_DIRECTORY.find(f => f.floor === state.selectedFloor);
+            if (!floorData) return;
+
+            document.getElementById('floor-banner-badge').textContent = floorData.label.toUpperCase();
+            document.getElementById('floor-banner-details').innerHTML = `
+                <p><span class="font-bold text-amber-300">Main &amp; Quad Wing:</span> ${floorData.mainBlock}</p>
+                <p><span class="font-bold text-teal-300">Mech / Physics / Lib Wing:</span> ${floorData.mechBlock}</p>
+            `;
+            banner.classList.remove('hidden');
+        }
+
+        function handleBuildingClick(buildingId) {
+            const mapToLocation = {
+                metro_station: 'metro_station',
+                main_gate: 'main_gate',
+                entrance_lobby: 'entrance_lobby',
+                quadrangle: 'quadrangle',
+                elevator_bank: 'elevator_bank',
+                bit_canteen: 'bit_canteen',
+                cutlet_canteen: 'cutlet_canteen',
+                udupi_darshini: 'udupi_darshini',
+                mech_workshop: 'mech_workshop',
+                sports_ncc: 'sports_ncc',
+                boys_hostel: 'boys_hostel',
+                lookout_spot: 'aiml_rai_7f',
+                main_block: 'entrance_lobby'
+            };
+            const targetId = mapToLocation[buildingId] || buildingId;
+            if (CAMPUS_LOCATIONS.some(l => l.id === targetId)) {
+                selectLocation(targetId, true);
+            }
+        }
+
+        function selectLocation(locationId, openMobileDrawer = true) {
+            state.selectedLocationId = locationId;
+            renderFacilityList();
+            updateMapMarkers();
+
+            if (!state.activeRoute) {
+                renderLocationDetails(locationId, openMobileDrawer);
+            }
+        }
+
+        function renderLocationDetails(locationId, openMobileDrawer = true) {
+            const loc = CAMPUS_LOCATIONS.find(l => l.id === locationId);
+            if (!loc) return;
+
+            const badgeColor = getCategoryBadgeStyle(loc.category);
+            const html = `
+                <div class="p-4 sm:p-5 flex-1 overflow-y-auto space-y-4">
+                    <!-- Header -->
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${badgeColor}">${loc.category}</span>
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-2 leading-snug">${loc.name}</h2>
+                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
+                                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-blue-600"></i>
+                                ${loc.buildingName}
+                            </p>
+                        </div>
+                        <button onclick="closeMobileDrawer()" class="lg:hidden p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Quick Action Buttons -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="setAsStart('${loc.id}')"
+                            class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition">
+                            <i data-lucide="play-circle" class="w-4 h-4 text-emerald-600"></i>
+                            Set as Start (A)
+                        </button>
+                        <button onclick="quickNavigateTo('${loc.id}')"
+                            class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
+                            <i data-lucide="navigation" class="w-4 h-4"></i>
+                            Navigate Here (B)
+                        </button>
+                    </div>
+
+                    <!-- Key Metadata Cards -->
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                            <div class="text-[11px] font-semibold text-slate-400 uppercase">Floor / Level</div>
+                            <div class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5">${loc.floor}</div>
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                            <div class="text-[11px] font-semibold text-slate-400 uppercase">Hours / Timing</div>
+                            <div class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5 leading-snug">${loc.hours}</div>
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div class="bg-white dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Tour &amp; Facility Details</h3>
+                        <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${loc.description}</p>
+                    </div>
+
+                    <!-- Key Departments / Services -->
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Highlights &amp; Facilities</h3>
+                        <div class="flex flex-wrap gap-1.5">
+                            ${loc.services.map(srv => `
+                                <span class="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200 border border-blue-100 dark:border-blue-800 text-xs font-medium flex items-center gap-1">
+                                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-blue-600"></i>
+                                    ${srv}
+                                </span>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            const rightPanel = document.getElementById('right-panel');
+            rightPanel.innerHTML = html;
+            rightPanel.classList.remove('hidden');
+            rightPanel.classList.add('flex');
+
+            if (openMobileDrawer && window.innerWidth < 1024) {
+                document.getElementById('mobile-drawer-content').innerHTML = html;
+                document.getElementById('mobile-drawer').classList.remove('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // 6. DIJKSTRA SHORTEST-PATH ROUTING & TURN-BY-TURN GENERATOR
+        // =========================================================================
+
+        function setAsStart(locationId) {
+            state.fromLocationId = locationId;
+            document.getElementById('select-from').value = locationId;
+            const loc = CAMPUS_LOCATIONS.find(l => l.id === locationId);
+            showToast(`Start set to: ${loc.shortName}`);
+            handleRouteSelectionChange();
+        }
+
+        function quickNavigateTo(locationId) {
+            if (!state.fromLocationId || state.fromLocationId === locationId) {
+                const defaultStart = locationId === 'main_gate' ? 'metro_station' : 'main_gate';
+                state.fromLocationId = defaultStart;
+                document.getElementById('select-from').value = defaultStart;
+            }
+            state.toLocationId = locationId;
+            document.getElementById('select-to').value = locationId;
+            handleRouteSelectionChange();
+        }
+
+        function setQuickRoute(fromId, toId) {
+            state.fromLocationId = fromId;
+            state.toLocationId = toId;
+            document.getElementById('select-from').value = fromId;
+            document.getElementById('select-to').value = toId;
+            handleRouteSelectionChange();
+        }
+
+        function swapLocations() {
+            const temp = state.fromLocationId;
+            state.fromLocationId = state.toLocationId;
+            state.toLocationId = temp;
+            document.getElementById('select-from').value = state.fromLocationId;
+            document.getElementById('select-to').value = state.toLocationId;
+            handleRouteSelectionChange();
+        }
+
+        function handleRouteSelectionChange() {
+            state.fromLocationId = document.getElementById('select-from').value;
+            state.toLocationId = document.getElementById('select-to').value;
+
+            const clearBtn = document.getElementById('btn-clear-route');
+            if (state.fromLocationId || state.toLocationId) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            if (!state.fromLocationId || !state.toLocationId) {
+                state.activeRoute = null;
+                clearRouteSvg();
+                updateMapMarkers();
+                if (state.selectedLocationId) {
+                    renderLocationDetails(state.selectedLocationId, false);
+                }
+                return;
+            }
+
+            if (state.fromLocationId === state.toLocationId) {
+                showToast('Start and destination are the same location!');
+                state.activeRoute = null;
+                clearRouteSvg();
+                return;
+            }
+
+            computeAndRenderRoute(state.fromLocationId, state.toLocationId);
+        }
+
+        function clearRoute() {
+            state.fromLocationId = '';
+            state.toLocationId = '';
+            state.activeRoute = null;
+            document.getElementById('select-from').value = '';
+            document.getElementById('select-to').value = '';
+            document.getElementById('btn-clear-route').classList.add('hidden');
+            clearRouteSvg();
+            updateMapMarkers();
+            if (state.selectedLocationId) {
+                renderLocationDetails(state.selectedLocationId, false);
+            }
+        }
+
+        function getElevatorAdviceForFloor(floorInt) {
+            if (floorInt <= 0) return 'Ground floor access via main lobby or corridor.';
+            if (floorInt % 2 === 1) {
+                return `Use Odd-Floor Lift (Lift 3), General Lift (Lift 2), or Stairwell to reach Floor ${floorInt} (Teachers/Girls reserved lift also available if eligible).`;
+            }
+            return `Use Even-Floor Lift (Lift 4), General Lift (Lift 2), or Stairwell to reach Floor ${floorInt} (Teachers/Girls reserved lift also available if eligible).`;
+        }
+
+        function computeAndRenderRoute(fromId, toId) {
+            const fromLoc = CAMPUS_LOCATIONS.find(l => l.id === fromId);
+            const toLoc = CAMPUS_LOCATIONS.find(l => l.id === toId);
+            if (!fromLoc || !toLoc) return;
+
+            const adj = {};
+            Object.keys(GRAPH_NODES).forEach(k => adj[k] = []);
+            GRAPH_EDGES.forEach(([u, v]) => {
+                const dist = Math.hypot(GRAPH_NODES[u].x - GRAPH_NODES[v].x, GRAPH_NODES[u].y - GRAPH_NODES[v].y);
+                adj[u].push({ node: v, weight: dist });
+                adj[v].push({ node: u, weight: dist });
+            });
+
+            const distMap = {};
+            const prevMap = {};
+            const unvisited = new Set(Object.keys(GRAPH_NODES));
+
+            Object.keys(GRAPH_NODES).forEach(k => distMap[k] = Infinity);
+            distMap[fromLoc.nodeId] = 0;
+
+            while (unvisited.size > 0) {
+                let current = null;
+                unvisited.forEach(node => {
+                    if (current === null || distMap[node] < distMap[current]) {
+                        current = node;
+                    }
+                });
+
+                if (current === null || current === toLoc.nodeId) break;
+                unvisited.delete(current);
+
+                adj[current].forEach(neighbor => {
+                    if (!unvisited.has(neighbor.node)) return;
+                    const alt = distMap[current] + neighbor.weight;
+                    if (alt < distMap[neighbor.node]) {
+                        distMap[neighbor.node] = alt;
+                        prevMap[neighbor.node] = current;
+                    }
+                });
+            }
+
+            const nodePath = [];
+            let curr = toLoc.nodeId;
+            while (curr) {
+                nodePath.unshift(curr);
+                curr = prevMap[curr];
+            }
+
+            const points = [fromLoc.coords];
+            nodePath.forEach(nId => {
+                const pt = GRAPH_NODES[nId];
+                const last = points[points.length - 1];
+                if (last.x !== pt.x || last.y !== pt.y) {
+                    points.push({ x: pt.x, y: pt.y, nodeId: nId });
+                }
+            });
+            const lastPt = points[points.length - 1];
+            if (lastPt.x !== toLoc.coords.x || lastPt.y !== toLoc.coords.y) {
+                points.push(toLoc.coords);
+            }
+
+            let svgUnits = 0;
+            for (let i = 1; i < points.length; i++) {
+                svgUnits += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+            }
+
+            const fromFloorInt = parseFloorNumber(fromLoc.floorNum);
+            const toFloorInt = parseFloorNumber(toLoc.floorNum);
+            const isSameBuilding = fromLoc.buildingId === toLoc.buildingId && fromLoc.buildingId === 'main_block';
+            const floorDiff = isSameBuilding ? Math.abs(toFloorInt - fromFloorInt) : (fromFloorInt + toFloorInt);
+
+            // Include realistic ~500m (~2 min) reference when route starts/ends at National College Metro Station
+            const includesMetro = fromId === 'metro_station' || toId === 'metro_station';
+            const horizontalMeters = Math.max(25, Math.round(svgUnits * METERS_PER_UNIT) + (includesMetro ? 460 : 0));
+            const verticalSeconds = floorDiff * 20;
+            const walkSeconds = Math.round(horizontalMeters / 1.3) + verticalSeconds;
+            const walkMinutes = includesMetro && horizontalMeters >= 450 ? Math.max(2, Math.ceil(walkSeconds / 60)) : Math.max(1, Math.ceil(walkSeconds / 60));
+
+            const steps = generateTurnByTurnSteps(fromLoc, toLoc, nodePath, fromFloorInt, toFloorInt, isSameBuilding);
+
+            state.activeRoute = {
+                fromLoc,
+                toLoc,
+                points,
+                distanceMeters: horizontalMeters,
+                walkMinutes,
+                steps
+            };
+
+            drawRouteOnSvg(points);
+            updateMapMarkers();
+            renderDirectionsPanel(state.activeRoute);
+        }
+
+        function parseFloorNumber(floorCode) {
+            if (!floorCode || floorCode === 'G' || floorCode === 'ALL') return 0;
+            const parsed = parseInt(floorCode, 10);
+            return isNaN(parsed) ? 0 : parsed;
+        }
+
+        function generateTurnByTurnSteps(fromLoc, toLoc, nodePath, fromFloorInt, toFloorInt, isSameBuilding) {
+            const steps = [];
+
+            if (fromFloorInt > 0 && !isSameBuilding) {
+                steps.push({
+                    title: `Head down from ${fromLoc.floor} (${fromLoc.buildingName})`,
+                    detail: `Take the appropriate odd/even/general elevator or stairwell down to the Ground Floor.`
+                });
+            } else if (isSameBuilding) {
+                steps.push({
+                    title: `Start in ${fromLoc.buildingName} (${fromLoc.floor})`,
+                    detail: `Move via the 4-lift bank (Teachers/Girls, General, Odd, Even) or stairwell across the merged two-half building.`
+                });
+                if (fromFloorInt !== toFloorInt) {
+                    steps.push({
+                        title: `Move from ${fromLoc.floor} to ${toLoc.floor}`,
+                        detail: getElevatorAdviceForFloor(toFloorInt)
+                    });
+                }
+                steps.push({
+                    title: `Arrive at ${toLoc.name}`,
+                    detail: `${toLoc.floor} • ${toLoc.hours}`
+                });
+                return steps;
+            } else {
+                steps.push({
+                    title: `Start at ${fromLoc.name}`,
+                    detail: `Proceed onto the adjacent K.R. Road or campus pathway.`
+                });
+            }
+
+            const landmarkDescriptions = {
+                n_metro: 'Walk ~500 m (~2 min) along K.R. Road between National College Metro Station and BIT.',
+                n_bit_canteen: 'Pass the popular BIT Canteen near the main gate side.',
+                n_main_gate: 'Pass the Main Gate, front parking, and event stage zone.',
+                n_cutlet_canteen: 'Walk past the Cutlet Canteen (hidden student-favorite spot).',
+                n_library: 'Pass the 2-floor Central Library / Digital Library corridor.',
+                n_mech: 'Walk past the Mechanical Block / Workshop & Physics Labs wing.',
+                n_lifts: 'Pass near the 4-elevator bank and fire hose partition seam.',
+                n_quadrangle: 'Pass alongside the square Central Quadrangle & Quadrangle Podium.',
+                n_lobby: 'Pass through the Main Entrance Lobby (Registration Desk, placement board & Kannada Utsava statue).',
+                n_sports: 'Pass the Ground Floor Sports (TT, Chess, Carrom) & NCC wing.',
+                n_hostel: 'Pass near the BIT Boys Hostel / KIMS & PG access corridor.',
+                n_udupi: 'Pass near Udupi Upahara Darshini on the KIMS / back side.'
+            };
+
+            nodePath.forEach((nId, idx) => {
+                if (idx === 0 || idx === nodePath.length - 1) return;
+                if (landmarkDescriptions[nId]) {
+                    steps.push({
+                        title: GRAPH_NODES[nId].label,
+                        detail: landmarkDescriptions[nId]
+                    });
+                }
+            });
+
+            if (toFloorInt > 0) {
+                steps.push({
+                    title: `Proceed to ${toLoc.floor} (${toLoc.buildingName})`,
+                    detail: getElevatorAdviceForFloor(toFloorInt)
+                });
+            }
+
+            steps.push({
+                title: `Arrive at ${toLoc.name}`,
+                detail: `${toLoc.buildingName} • ${toLoc.floor}`
+            });
+
+            return steps;
+        }
+
+        function renderDirectionsPanel(route) {
+            const html = `
+                <div class="p-4 sm:p-5 flex-1 overflow-y-auto space-y-4">
+                    <div class="bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-2xl p-4 shadow-md">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-blue-100">Shortest Campus Route</span>
+                            <button onclick="clearRoute()" class="text-xs px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-white font-medium">
+                                Exit Route
+                            </button>
+                        </div>
+
+                        <div class="mt-3 flex items-baseline gap-4">
+                            <div>
+                                <span class="text-2xl sm:text-3xl font-extrabold">${route.walkMinutes} min</span>
+                                <span class="text-xs text-blue-200 ml-1">walk</span>
+                            </div>
+                            <div class="h-5 w-px bg-white/25"></div>
+                            <div>
+                                <span class="text-lg sm:text-xl font-bold">~${route.distanceMeters} m</span>
+                                <span class="text-xs text-blue-200 ml-1">est.</span>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 pt-3 border-t border-white/15 text-xs space-y-1">
+                            <div class="flex items-center gap-2 truncate">
+                                <span class="w-4 h-4 rounded-full bg-emerald-400 text-slate-950 font-extrabold text-[10px] flex items-center justify-center shrink-0">A</span>
+                                <span class="truncate font-medium">${route.fromLoc.shortName}</span>
+                            </div>
+                            <div class="flex items-center gap-2 truncate">
+                                <span class="w-4 h-4 rounded-full bg-rose-400 text-slate-950 font-extrabold text-[10px] flex items-center justify-center shrink-0">B</span>
+                                <span class="truncate font-medium">${route.toLoc.shortName}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1.5">
+                            <i data-lucide="list-ordered" class="w-4 h-4 text-blue-600"></i>
+                            Turn-by-Turn Directions (${route.steps.length} Steps)
+                        </h3>
+
+                        <div class="relative pl-6 space-y-3.5 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-0.5 before:bg-blue-200">
+                            ${route.steps.map((step, idx) => {
+                                const isFirst = idx === 0;
+                                const isLast = idx === route.steps.length - 1;
+                                const dotColor = isFirst
+                                    ? 'bg-emerald-600 text-white'
+                                    : isLast
+                                        ? 'bg-rose-600 text-white'
+                                        : 'bg-blue-600 text-white';
+
+                                return `
+                                    <div class="relative bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700 rounded-xl p-3">
+                                        <span class="absolute -left-6 top-3 w-6 h-6 rounded-full ${dotColor} flex items-center justify-center text-[11px] font-bold shadow-sm">
+                                            ${idx + 1}
+                                        </span>
+                                        <h4 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">${step.title}</h4>
+                                        <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">${step.detail}</p>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            const rightPanel = document.getElementById('right-panel');
+            rightPanel.innerHTML = html;
+            rightPanel.classList.remove('hidden');
+            rightPanel.classList.add('flex');
+
+            if (window.innerWidth < 1024) {
+                document.getElementById('mobile-drawer-content').innerHTML = html;
+                document.getElementById('mobile-drawer').classList.remove('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // 7. SVG ROUTE & MARKERS RENDERING
+        // =========================================================================
+
+        function clearRouteSvg() {
+            document.getElementById('route-layer').innerHTML = '';
+        }
+
+        function drawRouteOnSvg(points) {
+            const routeLayer = document.getElementById('route-layer');
+            if (!points || points.length < 2) {
+                routeLayer.innerHTML = '';
+                return;
+            }
+
+            const pointsAttr = points.map(p => `${p.x},${p.y}`).join(' ');
+            routeLayer.innerHTML = `
+                <polyline points="${pointsAttr}" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
+                <polyline points="${pointsAttr}" fill="none" stroke="#1d4ed8" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#routeGlow)"/>
+                <polyline points="${pointsAttr}" fill="none" stroke="#fbbf24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="route-animated"/>
+            `;
+        }
+
+        function updateMapMarkers() {
+            const markersLayer = document.getElementById('markers-layer');
+            let svgContent = '';
+
+            if (state.activeRoute) {
+                const { fromLoc, toLoc } = state.activeRoute;
+                svgContent += createPinSvg(fromLoc.coords.x, fromLoc.coords.y, 'A', '#059669', fromLoc.shortName);
+                svgContent += createPinSvg(toLoc.coords.x, toLoc.coords.y, 'B', '#e11d48', toLoc.shortName);
+            } else if (state.selectedLocationId) {
+                const loc = CAMPUS_LOCATIONS.find(l => l.id === state.selectedLocationId);
+                if (loc) {
+                    svgContent += createPinSvg(loc.coords.x, loc.coords.y, '★', '#2563eb', loc.shortName);
+                }
+            }
+
+            markersLayer.innerHTML = svgContent;
+        }
+
+        function createPinSvg(x, y, badgeText, colorHex, labelText) {
+            const labelWidth = Math.max(96, labelText.length * 6.5 + 20);
+            return `
+                <g transform="translate(${x}, ${y})" class="pointer-events-none">
+                    <circle cx="0" cy="0" r="18" fill="${colorHex}" opacity="0.35" class="marker-pulse"/>
+                    <circle cx="0" cy="-18" r="15" fill="${colorHex}" stroke="#ffffff" stroke-width="3"/>
+                    <polygon points="-7,-6 7,-6 0,4" fill="${colorHex}"/>
+                    <text x="0" y="-14" fill="#ffffff" font-size="12" font-weight="800" text-anchor="middle">${badgeText}</text>
+                    <rect x="${-labelWidth / 2}" y="-54" width="${labelWidth}" height="21" rx="7" fill="#0f172a" stroke="#ffffff" stroke-width="1.5"/>
+                    <text x="0" y="-40" fill="#ffffff" font-size="10.2" font-weight="700" text-anchor="middle">${labelText}</text>
+                </g>
+            `;
+        }
+
+        // =========================================================================
+        // 8. INTERACTIVE MAP PAN & ZOOM (MOUSE + TOUCH SUPPORT)
+        // =========================================================================
+
+        function setupMapPanZoom() {
+            const viewport = document.getElementById('map-viewport');
+            const world = document.getElementById('map-world');
+
+            function applyTransform(smooth = false) {
+                if (smooth) {
+                    world.classList.add('map-transform-smooth');
+                } else {
+                    world.classList.remove('map-transform-smooth');
+                }
+                world.setAttribute('transform', `translate(${state.translateX}, ${state.translateY}) scale(${state.scale})`);
+            }
+
+            window.zoomMap = function (delta) {
+                const nextScale = Math.min(2.4, Math.max(0.65, +(state.scale + delta).toFixed(2)));
+                const cx = 560;
+                const cy = 385;
+                state.translateX = cx - (cx - state.translateX) * (nextScale / state.scale);
+                state.translateY = cy - (cy - state.translateY) * (nextScale / state.scale);
+                state.scale = nextScale;
+                applyTransform(true);
+            };
+
+            window.resetMapCamera = function () {
+                state.scale = 1;
+                state.translateX = 0;
+                state.translateY = 0;
+                applyTransform(true);
+            };
+
+            viewport.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 0.14 : -0.14;
+                window.zoomMap(delta);
+            }, { passive: false });
+
+            viewport.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                state.isDragging = true;
+                state.dragStartX = e.clientX - state.translateX;
+                state.dragStartY = e.clientY - state.translateY;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!state.isDragging) return;
+                state.translateX = e.clientX - state.dragStartX;
+                state.translateY = e.clientY - state.dragStartY;
+                applyTransform(false);
+            });
+
+            window.addEventListener('mouseup', () => {
+                state.isDragging = false;
+            });
+
+            viewport.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    state.isDragging = true;
+                    state.dragStartX = e.touches[0].clientX - state.translateX;
+                    state.dragStartY = e.touches[0].clientY - state.translateY;
+                }
+            }, { passive: true });
+
+            viewport.addEventListener('touchmove', (e) => {
+                if (!state.isDragging || e.touches.length !== 1) return;
+                state.translateX = e.touches[0].clientX - state.dragStartX;
+                state.translateY = e.touches[0].clientY - state.dragStartY;
+                applyTransform(false);
+            }, { passive: true });
+
+            viewport.addEventListener('touchend', () => {
+                state.isDragging = false;
+            });
+        }
+
+        // =========================================================================
+        // 9. MODALS, DRAWERS & UTILITY HELPERS
+        // =========================================================================
+
+        function toggleFloorGuideModal(show) {
+            const modal = document.getElementById('floor-guide-modal');
+            modal.classList.toggle('hidden', !show);
+            if (show) lucide.createIcons();
+        }
+
+        function closeMobileDrawer() {
+            document.getElementById('mobile-drawer').classList.add('hidden');
+        }
+
+        function resetAll() {
+            clearRoute();
+            resetFilters();
+            resetMapCamera();
+            selectLocation('entrance_lobby', false);
+            closeMobileDrawer();
+            showToast('Campus map & filters reset');
+        }
+
+        let toastTimer = null;
+        function showToast(message) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-message').textContent = message;
+            box.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('hidden');
+            }, 2600);
+        }
+    </script>
+</body>
+</html>
